@@ -1,0 +1,732 @@
+%%writefile app.py
+
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# ==========================================
+# 1. WEBSITE CONFIGURATION
+# ==========================================
+
+st.set_page_config(
+    page_title="PET Recycling Simulator",
+    page_icon="♻️",
+    layout="wide"
+)
+
+st.markdown("""
+<style>
+.stApp {
+    background-color: #F7FAF8;
+}
+[data-testid="stSidebar"] {
+    background-color: #E8F1EC;
+}
+h1, h2, h3 {
+    color: #174C43;
+}
+.stButton > button {
+    background-color: #176B55;
+    color: white;
+    border-radius: 8px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# ==========================================
+# 2. SIMULATION FUNCTION
+# ==========================================
+
+def simulate_pet(
+    feed_mass,
+    contamination,
+    washing_efficiency,
+    washing_loss,
+    processing_loss,
+    washing_cost_rate,
+    processing_cost_rate
+):
+
+    initial_pet = feed_mass * (1 - contamination)
+    initial_contaminants = feed_mass * contamination
+
+    contaminants_removed = (
+        initial_contaminants * washing_efficiency
+    )
+
+    remaining_contaminants = (
+        initial_contaminants - contaminants_removed
+    )
+
+    pet_after_washing = initial_pet * (1 - washing_loss)
+
+    washing_pet_loss = initial_pet - pet_after_washing
+
+    final_pet = pet_after_washing * (1 - processing_loss)
+
+    processing_pet_loss = pet_after_washing - final_pet
+
+    total_pet_loss = washing_pet_loss + processing_pet_loss
+
+    recovery = (
+        final_pet / initial_pet * 100
+        if initial_pet > 0 else 0
+    )
+
+    washing_cost = initial_pet * washing_cost_rate
+
+    processing_cost = (
+        pet_after_washing * processing_cost_rate
+    )
+
+    total_cost = washing_cost + processing_cost
+
+    cost_per_kg = (
+        total_cost / final_pet if final_pet > 0 else 0
+    )
+
+    return {
+        "Initial PET (kg)": initial_pet,
+        "Initial Contaminants (kg)": initial_contaminants,
+        "Contaminants Removed (kg)": contaminants_removed,
+        "Remaining Contaminants (kg)": remaining_contaminants,
+        "PET After Washing (kg)": pet_after_washing,
+        "Washing PET Loss (kg)": washing_pet_loss,
+        "Processing PET Loss (kg)": processing_pet_loss,
+        "Final PET (kg)": final_pet,
+        "Total PET Loss (kg)": total_pet_loss,
+        "Recovery Efficiency (%)": recovery,
+        "Washing Cost (RM)": washing_cost,
+        "Processing Cost (RM)": processing_cost,
+        "Total Cost (RM)": total_cost,
+        "Cost per kg (RM/kg)": cost_per_kg
+    }
+
+
+# ==========================================
+# 3. SIDEBAR NAVIGATION
+# ==========================================
+
+st.sidebar.title("♻️ PET RECYCLE")
+st.sidebar.caption("Simulation & Optimization System")
+
+page = st.sidebar.radio(
+    "MAIN MENU",
+    [
+        "Home",
+        "Simulation",
+        "Scenario Analysis",
+        "Sensitivity Analysis",
+        "Cost Analysis",
+        "Optimization",
+        "Validation"
+    ]
+)
+
+st.sidebar.divider()
+st.sidebar.caption("JMT21402 Capstone Project 1")
+st.sidebar.caption("PET Mechanical Recycling")
+
+
+# ==========================================
+# 4. HOME PAGE
+# ==========================================
+
+if page == "Home":
+
+    st.title("PET Recycling Efficiency Simulator")
+
+    st.write(
+        "A Python-based simulation and optimization "
+        "platform for sustainable PET material recovery."
+    )
+
+    st.success("Welcome to PET Recycling Simulation System!")
+
+    st.subheader("Project Overview")
+
+    st.write("""
+    This system evaluates PET material recovery during
+    washing and mechanical processing.
+
+    The model uses pre-sorted PET feed. Sorting and drying
+    are excluded from the simulation.
+    """)
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Main Material", "PET")
+    col2.metric("Included Processes", "2")
+    col3.metric("Scenario Combinations", "16")
+
+    st.subheader("Simulation Process")
+
+    a, b = st.columns(2)
+
+    a.info("**01 — Washing**\n\nContaminant removal and PET washing loss.")
+
+    b.info("**02 — Mechanical Processing**\n\nPET material loss during processing.")
+
+    st.subheader("System Functions")
+
+    st.write("""
+    - Calculate PET material recovery.
+    - Compare different operating scenarios.
+    - Perform sensitivity analysis.
+    - Estimate processing costs.
+    - Identify a balanced operating scenario.
+    - Verify the PET mass balance.
+    """)
+
+    st.caption(
+        "All default parameter values are illustrative simulation assumptions."
+    )
+
+
+# ==========================================
+# 5. SIMULATION INPUTS
+# ==========================================
+
+elif page == "Simulation":
+
+    st.title("PET Recycling Simulation")
+
+    st.write("Enter the operating parameters below.")
+
+    with st.form("simulation_form"):
+
+        st.subheader("Initial Feed")
+
+        feed_mass = st.number_input(
+            "Total pre-sorted PET feed mass (kg)",
+            min_value=1.0,
+            value=100.0
+        )
+
+        contamination_pct = st.slider(
+            "Residual contamination (%)",
+            0.0, 20.0, 5.0
+        )
+
+        st.subheader("Washing Parameters")
+
+        washing_eff_pct = st.slider(
+            "Washing efficiency (%)",
+            0.0, 100.0, 90.0
+        )
+
+        washing_loss_pct = st.slider(
+            "PET washing loss (%)",
+            0.0, 10.0, 2.0
+        )
+
+        st.subheader("Mechanical Processing")
+
+        processing_loss_pct = st.slider(
+            "Mechanical processing loss (%)",
+            0.0, 15.0, 3.0
+        )
+
+        st.subheader("Illustrative Cost Assumptions")
+
+        washing_cost_rate = st.number_input(
+            "Washing cost (RM/kg PET input)",
+            min_value=0.0,
+            value=0.20
+        )
+
+        processing_cost_rate = st.number_input(
+            "Processing cost (RM/kg entering processing)",
+            min_value=0.0,
+            value=0.35
+        )
+
+        submitted = st.form_submit_button("RUN SIMULATION")
+
+    if submitted:
+
+        result = simulate_pet(
+            feed_mass,
+            contamination_pct / 100,
+            washing_eff_pct / 100,
+            washing_loss_pct / 100,
+            processing_loss_pct / 100,
+            washing_cost_rate,
+            processing_cost_rate
+        )
+
+        st.session_state["simulation_result"] = result
+
+        st.success("Simulation completed successfully!")
+
+        st.subheader("Simulation Results")
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric(
+            "Final PET Mass",
+            f'{result["Final PET (kg)"]:.2f} kg'
+        )
+
+        c2.metric(
+            "Recovery Efficiency",
+            f'{result["Recovery Efficiency (%)"]:.2f}%'
+        )
+
+        c3.metric(
+            "Total PET Loss",
+            f'{result["Total PET Loss (kg)"]:.2f} kg'
+        )
+
+        c4, c5, c6 = st.columns(3)
+
+        c4.metric(
+            "Contaminants Removed",
+            f'{result["Contaminants Removed (kg)"]:.2f} kg'
+        )
+
+        c5.metric(
+            "Total Processing Cost",
+            f'RM {result["Total Cost (RM)"]:.2f}'
+        )
+
+        c6.metric(
+            "Cost per kg Recovered",
+            f'RM {result["Cost per kg (RM/kg)"]:.3f}'
+        )
+
+        st.subheader("Detailed Results")
+
+        result_df = pd.DataFrame(
+            list(result.items()),
+            columns=["Parameter", "Value"]
+        )
+
+        st.dataframe(result_df, use_container_width=True)
+
+        st.download_button(
+            "Download Simulation Results",
+            result_df.to_csv(index=False),
+            file_name="PET_simulation_results.csv",
+            mime="text/csv"
+        )
+
+
+# ==========================================
+# 6. SCENARIO ANALYSIS
+# ==========================================
+
+elif page == "Scenario Analysis":
+
+    st.title("Scenario Analysis")
+
+    st.write(
+        "Compare 16 combinations of PET washing loss "
+        "and mechanical processing loss."
+    )
+
+    washing_losses = [1, 2, 3, 5]
+    processing_losses = [2, 3, 5, 8]
+
+    rows = []
+
+    for wl in washing_losses:
+        for pl in processing_losses:
+
+            r = simulate_pet(
+                100, 0.05, 0.90,
+                wl / 100, pl / 100,
+                0.20, 0.35
+            )
+
+            rows.append({
+                "Washing PET Loss (%)": wl,
+                "Processing Loss (%)": pl,
+                "Final PET (kg)": round(r["Final PET (kg)"], 2),
+                "Total PET Loss (kg)": round(r["Total PET Loss (kg)"], 2),
+                "Recovery Efficiency (%)": round(r["Recovery Efficiency (%)"], 2),
+                "Total Cost (RM)": round(r["Total Cost (RM)"], 2),
+                "Cost per kg (RM/kg)": round(r["Cost per kg (RM/kg)"], 3)
+            })
+
+    scenario_df = pd.DataFrame(rows)
+
+    st.dataframe(scenario_df, use_container_width=True)
+
+    st.subheader("Recovery Efficiency Comparison")
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    for wl in washing_losses:
+
+        subset = scenario_df[
+            scenario_df["Washing PET Loss (%)"] == wl
+        ]
+
+        ax.plot(
+            subset["Processing Loss (%)"],
+            subset["Recovery Efficiency (%)"],
+            marker="o",
+            label=f"Washing PET Loss {wl}%"
+        )
+
+    ax.set_xlabel("Mechanical Processing Loss (%)")
+    ax.set_ylabel("Recovery Efficiency (%)")
+    ax.set_title("PET Recovery Across 16 Scenarios")
+    ax.legend()
+    ax.grid(True)
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+    st.download_button(
+        "Download Scenario Results",
+        scenario_df.to_csv(index=False),
+        file_name="PET_scenario_results.csv",
+        mime="text/csv"
+    )
+
+
+# ==========================================
+# 7. SENSITIVITY ANALYSIS
+# ==========================================
+
+elif page == "Sensitivity Analysis":
+
+    st.title("Sensitivity Analysis")
+
+    st.write(
+        "Evaluate how PET washing loss and mechanical "
+        "processing loss affect recovery efficiency."
+    )
+
+    initial_pet = 95.0
+    test_values = [1, 2, 3, 5]
+    baseline_loss = 2
+
+    sensitivity_rows = []
+
+    for value in test_values:
+
+        r = simulate_pet(
+            100, 0.05, 0.90,
+            value / 100,
+            baseline_loss / 100,
+            0.20, 0.35
+        )
+
+        sensitivity_rows.append({
+            "Parameter": "Washing PET Loss",
+            "Parameter Value (%)": value,
+            "Recovery Efficiency (%)": r["Recovery Efficiency (%)"]
+        })
+
+    for value in test_values:
+
+        r = simulate_pet(
+            100, 0.05, 0.90,
+            baseline_loss / 100,
+            value / 100,
+            0.20, 0.35
+        )
+
+        sensitivity_rows.append({
+            "Parameter": "Mechanical Processing Loss",
+            "Parameter Value (%)": value,
+            "Recovery Efficiency (%)": r["Recovery Efficiency (%)"]
+        })
+
+    sensitivity_df = pd.DataFrame(sensitivity_rows)
+
+    st.dataframe(
+        sensitivity_df.round(2),
+        use_container_width=True
+    )
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    for parameter in sensitivity_df["Parameter"].unique():
+
+        subset = sensitivity_df[
+            sensitivity_df["Parameter"] == parameter
+        ]
+
+        ax.plot(
+            subset["Parameter Value (%)"],
+            subset["Recovery Efficiency (%)"],
+            marker="o",
+            label=parameter
+        )
+
+    ax.set_xlabel("Material Loss (%)")
+    ax.set_ylabel("Recovery Efficiency (%)")
+    ax.set_title("Sensitivity Analysis")
+    ax.legend()
+    ax.grid(True)
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+
+# ==========================================
+# 8. COST ANALYSIS
+# ==========================================
+
+elif page == "Cost Analysis":
+
+    st.title("Processing Cost Analysis")
+
+    st.write(
+        "Compare estimated processing costs across "
+        "the 16 operating scenarios."
+    )
+
+    rows = []
+
+    for wl in [1, 2, 3, 5]:
+        for pl in [2, 3, 5, 8]:
+
+            r = simulate_pet(
+                100, 0.05, 0.90,
+                wl / 100, pl / 100,
+                0.20, 0.35
+            )
+
+            rows.append({
+                "Washing Loss (%)": wl,
+                "Processing Loss (%)": pl,
+                "Washing Cost (RM)": round(r["Washing Cost (RM)"], 2),
+                "Processing Cost (RM)": round(r["Processing Cost (RM)"], 2),
+                "Total Cost (RM)": round(r["Total Cost (RM)"], 2),
+                "Cost per kg (RM/kg)": round(r["Cost per kg (RM/kg)"], 3)
+            })
+
+    cost_df = pd.DataFrame(rows)
+
+    st.dataframe(cost_df, use_container_width=True)
+
+    st.metric(
+        "Lowest Cost per kg",
+        f'RM {cost_df["Cost per kg (RM/kg)"].min():.3f}'
+    )
+
+    st.download_button(
+        "Download Cost Results",
+        cost_df.to_csv(index=False),
+        file_name="PET_cost_results.csv",
+        mime="text/csv"
+    )
+
+
+# ==========================================
+# 9. OPTIMIZATION
+# ==========================================
+
+elif page == "Optimization":
+
+    st.title("PET Recycling Optimization")
+
+    st.write(
+        "Rank the 16 scenarios using recovery efficiency "
+        "and estimated cost per kg."
+    )
+
+    rows = []
+
+    for wl in [1, 2, 3, 5]:
+        for pl in [2, 3, 5, 8]:
+
+            r = simulate_pet(
+                100, 0.05, 0.90,
+                wl / 100, pl / 100,
+                0.20, 0.35
+            )
+
+            rows.append({
+                "Washing Loss (%)": wl,
+                "Processing Loss (%)": pl,
+                "Final PET (kg)": r["Final PET (kg)"],
+                "Recovery Efficiency (%)": r["Recovery Efficiency (%)"],
+                "Cost per kg (RM/kg)": r["Cost per kg (RM/kg)"]
+            })
+
+    opt_df = pd.DataFrame(rows)
+
+    opt_df["Recovery Rank"] = opt_df[
+        "Recovery Efficiency (%)"
+    ].rank(ascending=False, method="min")
+
+    opt_df["Cost Rank"] = opt_df[
+        "Cost per kg (RM/kg)"
+    ].rank(ascending=True, method="min")
+
+    opt_df["Combined Rank"] = (
+        opt_df["Recovery Rank"] + opt_df["Cost Rank"]
+    )
+
+    opt_df = opt_df.sort_values(
+        ["Combined Rank", "Recovery Efficiency (%)"],
+        ascending=[True, False]
+    ).reset_index(drop=True)
+
+    st.subheader("Ranked Operating Scenarios")
+
+    st.dataframe(
+        opt_df.round(3),
+        use_container_width=True
+    )
+
+    best = opt_df.iloc[0]
+
+    st.success("Best-ranked scenario identified.")
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric(
+        "Washing PET Loss",
+        f'{best["Washing Loss (%)"]:.1f}%'
+    )
+
+    c2.metric(
+        "Processing Loss",
+        f'{best["Processing Loss (%)"]:.1f}%'
+    )
+
+    c3.metric(
+        "Recovery Efficiency",
+        f'{best["Recovery Efficiency (%)"]:.2f}%'
+    )
+
+    st.caption(
+        "This is a simple equal-weight ranking method, "
+        "not a universal industrial optimum."
+    )
+
+    st.download_button(
+        "Download Optimization Results",
+        opt_df.to_csv(index=False),
+        file_name="PET_optimization_results.csv",
+        mime="text/csv"
+    )
+
+
+# ==========================================
+# 10. MODEL VALIDATION
+# ==========================================
+
+elif page == "Validation":
+
+    st.title("Model Validation")
+
+    st.write(
+        "Verify the PET mass balance for all 16 scenarios."
+    )
+
+    validation_rows = []
+
+    for wl in [1, 2, 3, 5]:
+        for pl in [2, 3, 5, 8]:
+
+            r = simulate_pet(
+                100, 0.05, 0.90,
+                wl / 100, pl / 100,
+                0.20, 0.35
+            )
+
+            initial_pet = r["Initial PET (kg)"]
+
+            mass_balance = (
+                r["Final PET (kg)"] +
+                r["Total PET Loss (kg)"]
+            )
+
+            passed = abs(initial_pet - mass_balance) < 0.000001
+
+            validation_rows.append({
+                "Washing Loss (%)": wl,
+                "Processing Loss (%)": pl,
+                "Initial PET (kg)": round(initial_pet, 3),
+                "Final PET + Loss (kg)": round(mass_balance, 3),
+                "Validation": "PASSED" if passed else "FAILED"
+            })
+
+    validation_df = pd.DataFrame(validation_rows)
+
+    st.dataframe(validation_df, use_container_width=True)
+
+    passed_count = (
+        validation_df["Validation"] == "PASSED"
+    ).sum()
+
+    st.metric(
+        "Scenarios Passed",
+        f"{passed_count} / {len(validation_df)}"
+    )
+
+    if passed_count == len(validation_df):
+        st.success("All mass balance checks passed.")
+    else:
+        st.error("Some mass balance checks failed.")
+
+    st.caption(
+        "This verifies mathematical consistency, not "
+        "experimental or industrial validation."
+    )
+
+
+# ==========================================
+# 11. FOOTER
+# ==========================================
+
+st.divider()
+
+st.caption(
+    "PET Recycling Efficiency Simulator | "
+    "JMT21402 Capstone Project 1 | "
+    "Illustrative model assumptions"
+)
+
+!pip install -q streamlit
+
+import subprocess
+import time
+import os
+
+# Start Streamlit on a new port
+log_file = open("pet_website_log.txt", "w")
+
+website_process = subprocess.Popen(
+    [
+        "streamlit",
+        "run",
+        "app.py",
+        "--server.port", "8503",
+        "--server.address", "0.0.0.0",
+        "--server.headless", "true",
+        "--server.enableCORS", "false",
+        "--server.enableXsrfProtection", "false"
+    ],
+    stdout=log_file,
+    stderr=subprocess.STDOUT
+)
+
+time.sleep(10)
+
+print("Website process running:",
+      website_process.poll() is None)
+
+from google.colab import output
+
+output.serve_kernel_port_as_iframe(8503)
+
+from google.colab import files
+files.download("app.py")
+
+%%writefile requirements.txt
+streamlit
+pandas
+numpy
+matplotlib
+
+from google.colab import files
+files.download("requirements.txt")
