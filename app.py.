@@ -719,12 +719,3 @@ output.serve_kernel_port_as_iframe(8503)
 
 from google.colab import files
 files.download("app.py")
-
-%%writefile requirements.txt
-streamlit
-pandas
-numpy
-matplotlib
-
-from google.colab import files
-files.download("requirements.txt")
